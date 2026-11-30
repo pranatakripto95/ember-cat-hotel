@@ -21,7 +21,9 @@ function buildEntry(parts: string[]): string {
   return parts.join(" ");
 }
 
-function gate(text: string): void {
+// The gate is split in two so the checks are testable on their own:
+// findProblems collects every fault, gate turns faults into a failure.
+function findProblems(text: string): string[] {
   const problems: string[] = [];
   if (text.length < 1 || text.length > MAX_CHARS) {
     problems.push(`length ${text.length} outside 1-${MAX_CHARS}`);
@@ -30,7 +32,21 @@ function gate(text: string): void {
   if (text.includes("\n") || text.includes("\r")) {
     problems.push("more than one line");
   }
+  return problems;
+}
+
+function gate(text: string): void {
+  const problems = findProblems(text);
   if (problems.length) throw new Error(`invalid entry: ${problems.join("; ")}`);
+}
+
+// Read the file back and prove the disk holds exactly what was built.
+function verifyRoundTrip(path: string, expected: string): string {
+  const onDisk = readFileSync(path, "utf8");
+  if (onDisk !== expected) {
+    throw new Error("round-trip check failed: disk differs from entry");
+  }
+  return onDisk;
 }
 
 const entry = buildEntry(beats);
@@ -39,8 +55,5 @@ gate(entry);
 mkdirSync(dirname(OUTPUT_PATH), { recursive: true });
 writeFileSync(OUTPUT_PATH, entry, { encoding: "utf8" });
 
-const onDisk = readFileSync(OUTPUT_PATH, "utf8");
-if (onDisk !== entry) {
-  throw new Error("round-trip check failed: disk differs from entry");
-}
-console.log(`wrote ${onDisk.length} chars to ${OUTPUT_PATH}`);
+const onDisk = verifyRoundTrip(OUTPUT_PATH, entry);
+console.log(`entry ok: ${onDisk.length} chars, single line, written to ${OUTPUT_PATH}`);
